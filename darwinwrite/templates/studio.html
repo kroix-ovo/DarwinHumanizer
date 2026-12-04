@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Darwin Writing Studio</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='/studio.css') }}">
+  <script defer src="{{ url_for('static', path='/studio.js') }}"></script>
+</head>
+<body>
+<header class="masthead">
+  <div class="frame masthead-inner">
+    <a class="brand" href="/" aria-label="Darwin Writing Studio home"><span class="mark" aria-hidden="true">D</span><span>Darwin <em>Writing Studio</em></span></a>
+    {% if run %}<a class="button quiet small" href="/">New run</a>{% endif %}
+  </div>
+</header>
+<main class="frame">
+  {% if run %}
+    {% include "run.html" %}
+  {% else %}
+    <section class="intro">
+      <h1>Find a better way<br class="wide"> to say it.</h1>
+      <p>Explore different ways to structure a draft while preserving what it says.</p>
+    </section>
+    <div class="workspace">
+      <form class="card editor" action="/runs" method="post" enctype="multipart/form-data">
+        {% if error %}<div class="notice bad" role="alert">{{ error }}</div>{% endif %}
+        <div class="editor-head">
+          <label class="section-title" for="source">Source draft</label>
+          <label class="sr-only" for="format">Pasted text format</label>
+          <select id="format" name="format">
+            <option value="text"{% if format == 'text' %} selected{% endif %}>Plain text</option>
+            <option value="markdown"{% if format == 'markdown' %} selected{% endif %}>Markdown</option>
+          </select>
+        </div>
+        <textarea id="source" name="source" rows="11" placeholder="Paste your draft here…">{{ source }}</textarea>
+        <div class="editor-foot">
+          <label for="file" class="file-label"><span aria-hidden="true">↑</span> Upload .txt or .md</label>
+          <input id="file" name="file" type="file" accept=".txt,.md">
+          <span class="muted file-status" aria-live="polite">Up to 2,400 editable words</span>
+        </div>
+        <div class="options">
+          <details{% if requirements %} open{% endif %}>
+            <summary>Must-preserve points <span>Optional</span></summary>
+            <label class="sr-only" for="requirements">Must-preserve points</label>
+            <textarea id="requirements" name="requirements" rows="3" placeholder="List terms, claims, or details the rewrite must preserve.">{{ requirements }}</textarea>
+          </details>
+          <details{% if sample %} open{% endif %}>
+            <summary>Writing sample <span>Optional</span></summary>
+            <label class="sr-only" for="sample">Writing sample</label>
+            <textarea id="sample" name="sample" rows="4" placeholder="Add at least 60 words of your writing for voice matching.">{{ sample }}</textarea>
+          </details>
+        </div>
+        <div class="submit">
+          {% if not hosted %}<p class="notice muted" role="status">Custom runs require a configured model key. Try the baseball walkthrough.</p>{% endif %}
+          <label class="consent"><input name="consent" type="checkbox" value="true" required> <span>Allow hosted generation and review for this draft and any sample.</span></label>
+          <button class="button primary" type="submit">Run rewrite <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+      <aside class="sidebar">
+        <section class="card guide">
+          <h2>Three ways into a draft</h2>
+          <dl>
+            <dt>Example-first</dt><dd>Start with what the reader can picture.</dd>
+            <dt>Cause-first</dt><dd>Follow the explanation from cause to effect.</dd>
+            <dt>Targeted edits</dt><dd>Keep the original order and refine the prose.</dd>
+          </dl>
+        </section>
+        <section class="card walkthrough">
+          <h2>Baseball walkthrough</h2>
+          <p>See how the review catches a changed definition of choice reaction time.</p>
+          <form method="post" action="/demo"><button class="button quiet" type="submit">Try the example <span aria-hidden="true">↗</span></button></form>
+        </section>
+      </aside>
+    </div>
+  {% endif %}
+</main>
+<footer class="frame footer"><span>Darwin Writing Studio</span><span>Runs are retained for 24 hours.</span></footer>
+</body>
+</html>

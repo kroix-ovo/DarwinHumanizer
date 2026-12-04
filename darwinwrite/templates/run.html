@@ -1,0 +1,92 @@
+{% set result = run.result %}
+{% set labels = {'pass': 'Both detectors passed', 'detector_failed': 'A detector flagged the rewrite',
+                  'detector_unavailable': 'Detector check unavailable', 'inconclusive_short': 'Short text · detector result inconclusive',
+                  'inconclusive': 'Detector result inconclusive', 'no_valid_rewrite': 'No fidelity-valid rewrite'} %}
+{% set stages = {'building_checklist': 'Building the source checklist', 'scoring_source': 'Scoring the source',
+                  'generating': 'Generating and reviewing drafts', 'selecting': 'Selecting and checking mutations',
+                  'checking_finalists': 'Checking finalists', 'finalizing': 'Preparing the result'} %}
+<section id="run-panel"{% if run.state in ('queued', 'running') %} data-poll="/runs/{{ run.id }}/panel"{% endif %}>
+  <section class="intro run-intro">
+    <h1>Rewrite run</h1>
+    {% if result %}
+      <p>{{ labels.get(result.outcome, result.outcome) }}</p>
+    {% elif run.state in ('queued', 'running') %}
+      <p role="status">{{ stages.get(run.progress.stage, 'Waiting to start') }}{% if run.progress.generation %} · Generation {{ run.progress.generation }}{% endif %}</p>
+    {% else %}
+      <p>{{ {'cancelled': 'Run cancelled', 'interrupted': 'The server restarted during this run', 'error': 'The run stopped unexpectedly'}.get(run.state, run.state) }}</p>
+    {% endif %}
+  </section>
+  {% if result %}
+    {% if result.message %}<p class="notice bad" role="alert">{{ result.message }}</p>{% endif %}
+    {% if result.provider == 'baseball-fixture-v1' %}
+      <p class="notice demo">Scripted baseball walkthrough. Detector scores are shown when available.</p>
+    {% endif %}
+    <div class="run-controls">
+      <div class="stats"><span>{{ result.candidates|length }} drafts</span><span>{{ '%.1f'|format(result.duration) }} s</span><span>${{ '%.4f'|format(result.usage.estimated_model_spend) }} model spend</span></div>
+      <div class="actions"><a class="button quiet small" href="/runs/{{ run.id }}/report">Download report</a><a class="button primary small" href="/runs/{{ run.id }}/download">Download text</a></div>
+    </div>
+    <div class="scorecards">
+    {% for name, label in [('ettin', 'GPTTrace Ettin-150M'), ('binoculars', 'Binoculars')] %}
+      {% set before = result.before.get(name, {}) %}
+      {% set after = result.after.get(name, {}) %}
+      <section class="card score">
+        <h2>{{ label }}</h2>
+        <div class="score-line">
+          <div><span>Source</span><strong>{{ '%.4f'|format(before.score) if before.get('score') is not none else '—' }}</strong></div>
+          <span class="arrow" aria-hidden="true">→</span>
+          <div><span>Returned text</span><strong>{{ '%.4f'|format(after.score) if after.get('score') is not none else '—' }}</strong></div>
+        </div>
+        <p class="muted">{{ after.get('status', 'unscored')|replace('_', ' ')|capitalize }}
+          {% if after.get('threshold') is not none %} · cutoff {{ '%.4f'|format(after.threshold) }}{% endif %}
+          {% if after.get('error') %} · {{ after.error }}{% endif %}</p>
+      </section>
+    {% endfor %}
+    </div>
+    <section class="card comparison">
+      <div class="card-head"><h2>Changes</h2><span>{{ result.stop_reason|replace('_', ' ')|capitalize }}</span></div>
+      <div class="diff" role="table" aria-label="Source and returned text">
+        <div class="diff-row diff-label" role="row"><div role="columnheader">Source</div><div role="columnheader">Returned text</div></div>
+        {% for row in result.diff %}
+          <div class="diff-row {{ row.kind }}" role="row"><pre role="cell">{% for part in row.left %}{% if part.changed %}<del>{{ part.text }}</del>{% else %}{{ part.text }}{% endif %}{% endfor %}</pre><pre role="cell">{% for part in row.right %}{% if part.changed %}<ins>{{ part.text }}</ins>{% else %}{{ part.text }}{% endif %}{% endfor %}</pre></div>
+        {% endfor %}
+      </div>
+    </section>
+    <details class="card report"{% if result.counterexamples %} open{% endif %}>
+      <summary>Fidelity review <span>{{ result.checklist|length }} checks</span></summary>
+      {% for finding in result.counterexamples %}
+        <article><strong>{{ finding.reason }}</strong><dl>
+          <dt>Source · {{ finding.source_block }}</dt><dd>{{ finding.source_excerpt }}</dd>
+          <dt>Draft · {{ finding.draft_block or 'missing' }}</dt><dd>{{ finding.draft_excerpt or 'No corresponding passage' }}</dd>
+        </dl></article>
+      {% endfor %}
+      <ul>{% for item in result.checklist %}<li>{{ item.requirement }}</li>{% endfor %}</ul>
+    </details>
+    <details class="card report">
+      <summary>Score history <span>{{ result.candidates|length }} drafts</span></summary>
+      <div class="table-scroll"><table>
+        <thead><tr><th>Draft</th><th>Generation</th><th>Strategy</th><th>Quality</th><th>Ettin</th><th>Binoculars</th><th>Fidelity</th></tr></thead>
+        <tbody>{% for candidate in result.candidates %}
+          <tr{% if candidate.id == result.winner_id %} class="winner"{% endif %}>
+            <th scope="row">{{ candidate.id }}{% if candidate.id == result.winner_id %} · Returned{% endif %}</th>
+            <td>{{ candidate.generation }}</td><td>{{ candidate.population }}</td>
+            <td>{{ '%.1f'|format(candidate.quality) if candidate.clarity else '—' }}</td>
+            {% for name in ['ettin', 'binoculars'] %}
+              {% set trace = candidate.detectors.get(name, {}) %}
+              <td title="{{ trace.get('status', 'unscored')|replace('_', ' ') }}">{{ '%.4f'|format(trace.score) if trace.get('score') is not none else '—' }}</td>
+            {% endfor %}
+            <td title="{{ candidate.reason }}">{{ candidate.status|capitalize }}</td>
+          </tr>
+        {% endfor %}</tbody>
+      </table></div>
+    </details>
+  {% elif run.state in ('queued', 'running') %}
+    <section class="card waiting">
+      <div class="progress" aria-hidden="true"><span></span></div>
+      <p>{{ run.progress.candidates|default(0) }} drafts evaluated so far.</p>
+      <form method="post" action="/runs/{{ run.id }}/cancel"><button class="button quiet" type="submit">Cancel run</button></form>
+    </section>
+  {% endif %}
+  <form class="delete" method="post" action="/runs/{{ run.id }}/delete" data-confirm="Delete this run and its drafts?">
+    <button class="link-button" type="submit">Delete run</button>
+  </form>
+</section>
